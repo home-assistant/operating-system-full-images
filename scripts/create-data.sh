@@ -169,9 +169,10 @@ configure_supervisor() {
             "$ha_config" > "${ha_config}.tmp" && mv "${ha_config}.tmp" "$ha_config"
     else
         log "homeassistant.json not found in supervisor directory, creating new configuration"
-        # Create new config with minimal required fields
+        # Set only the version and image. Supervisor must fill in the other
+        # fields with its own defaults, such as the Core port.
         jq -n --arg version "$ha_version" --arg image "$ha_image" \
-            '{version: $version, image: $image, port: 8123, ssl: false, watchdog: true, boot: true}' \
+            '{version: $version, image: $image}' \
             > "$ha_config"
     fi
 
