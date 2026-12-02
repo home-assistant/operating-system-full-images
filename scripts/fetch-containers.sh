@@ -24,7 +24,6 @@ fetch_versions() {
             dns: .dns,
             audio: .audio,
             cli: .cli,
-            multicast: .multicast,
             observer: .observer,
             images: (.images | to_entries | map(
                 # API uses "core" for what we call "homeassistant"

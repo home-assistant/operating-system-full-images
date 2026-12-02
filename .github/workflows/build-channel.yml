@@ -146,9 +146,9 @@ jobs:
           done < <(jq -r '.hassos | keys[]' "release-inputs/$CHANNEL.json") | jq -Rsc 'split("\n")[:-1]')
           jq -S --argjson machines "$machines" '
             {
-              hassos, ota, supervisor, dns, audio, cli, multicast, observer,
+              hassos, ota, supervisor, dns, audio, cli, observer,
               homeassistant: (.homeassistant | with_entries(select(.key as $key | $machines | index($key)))),
-              images: (.images | {core, supervisor, dns, audio, cli, multicast, observer})
+              images: (.images | {core, supervisor, dns, audio, cli, observer})
             }
           ' "release-inputs/$CHANNEL.json" > release-inputs/build-inputs.json
 
@@ -225,7 +225,6 @@ jobs:
                 ["DNS", ([.dns] | releases("plugin-dns"))],
                 ["Audio", ([.audio] | releases("plugin-audio"))],
                 ["CLI", ([.cli] | releases("cli"))],
-                ["Multicast", ([.multicast] | releases("plugin-multicast"))],
                 ["Observer", ([.observer] | releases("plugin-observer"))]
               ][] | "| \(.[0]) | \(.[1]) |"
             ' "$versions"
