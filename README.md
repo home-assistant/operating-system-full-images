@@ -49,7 +49,7 @@ make shell
 
 ## Embedded Containers
 
-Latest supervisor, homeassistant, dns, audio, cli, multicast, observer
+Latest supervisor, homeassistant, dns, audio, cli, observer
 
 Versions fetched from `version.home-assistant.io` based on `CHANNEL` (default: `stable`).
 

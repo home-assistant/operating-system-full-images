@@ -10,7 +10,7 @@ fi
 VERSION_ENDPOINT="${VERSION_ENDPOINT:-https://version.home-assistant.io}"
 VERSION_FILE="${VERSION_FILE:-}"
 CHANNEL="${CHANNEL:-stable}"
-CONTAINERS="${CONTAINERS:-supervisor homeassistant dns audio cli multicast observer}"
+CONTAINERS="${CONTAINERS:-supervisor homeassistant dns audio cli observer}"
 WORK_DIR="${WORK_DIR:-/work}"
 INPUT_DIR="${INPUT_DIR:-/input}"
 OUTPUT_DIR="${OUTPUT_DIR:-/output}"
