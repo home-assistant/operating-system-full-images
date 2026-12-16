@@ -67,6 +67,21 @@ Run the `Build single channel images` workflow with:
 
 Image filenames: `haos_<board>-<os>-full-core-<core>-<channel>-<revision>.<format>`.
 
+After publishing, the workflow dispatches `full-images.yml` in
+`home-assistant/version` with the `DISPATCH_TOKEN` secret. That workflow
+publishes a signed manifest of the current release to
+`https://version.home-assistant.io/haos-full-images-<channel>.json`.
+
+Verify the manifest with its `.sig` bundle from the same location:
+
+```bash
+cosign verify-blob haos-full-images-<channel>.json \
+  --bundle haos-full-images-<channel>.json.sig \
+  --certificate-identity 'https://github.com/home-assistant/version/.github/workflows/full-images.yml@refs/heads/master' \
+  --certificate-github-workflow-repository 'home-assistant/version' \
+  --certificate-oidc-issuer 'https://token.actions.githubusercontent.com'
+```
+
 ### Verify downloads
 
 Download the image, `SHA256SUMS`, and `SHA256SUMS.sigstore.json` from the same release:

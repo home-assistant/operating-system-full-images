@@ -481,3 +481,16 @@ jobs:
             fi
           fi
           gh release edit "$TAG" --draft=false --prerelease="$prerelease" --latest="$latest"
+
+  publish-manifest:
+    name: Request manifest publication
+    needs: release
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Dispatch manifest workflow in home-assistant/version
+        env:
+          GH_TOKEN: ${{ secrets.DISPATCH_TOKEN }}
+          CHANNEL: ${{ inputs.channel }}
+        run: |
+          gh workflow run full-images.yml --repo home-assistant/version -f channel="$CHANNEL"
