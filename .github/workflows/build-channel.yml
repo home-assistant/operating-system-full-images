@@ -316,6 +316,7 @@ jobs:
           make build IMAGE="$FILENAME" CHANNEL="$CHANNEL" VERSION_FILE="/input/$CHANNEL.json"
 
       - name: Add Core version and revision to filenames
+        id: rename
         env:
           BOARD: ${{ matrix.board }}
           CHANNEL: ${{ inputs.channel }}
@@ -329,20 +330,36 @@ jobs:
             mv "$src" "${src/-full./-full-core-$core-$CHANNEL-$revision.}"
           done
           ls -lh output
+          echo "core=$core" >> "$GITHUB_OUTPUT"
+          echo "format_prefix=-full-core-$core-$CHANNEL-$revision." >> "$GITHUB_OUTPUT"
 
-      - name: Compute image digests
+      - name: Compute image digests and board manifest
         if: inputs.publish
         working-directory: output
         env:
           BOARD: ${{ matrix.board }}
-        run: sha256sum haos_* > "SHA256SUMS.$BOARD"
+          OS_VERSION: ${{ matrix.version }}
+          CORE_VERSION: ${{ steps.rename.outputs.core }}
+          FORMAT_PREFIX: ${{ steps.rename.outputs.format_prefix }}
+        run: |
+          sha256sum haos_* > "SHA256SUMS.$BOARD"
+          while read -r sha256 name; do
+            jq -n --arg format "${name#*"$FORMAT_PREFIX"}" --arg name "$name" \
+              --arg sha256 "$sha256" --argjson size "$(stat -c %s "$name")" \
+              '{($format): {name: $name, size: $size, sha256: $sha256}}'
+          done < "SHA256SUMS.$BOARD" | \
+            jq -s --arg board "$BOARD" --arg hassos "$OS_VERSION" --arg core "$CORE_VERSION" \
+              '{($board): {hassos: $hassos, homeassistant: $core, images: add}}' > "manifest.$BOARD.json"
+          cat "manifest.$BOARD.json"
 
       - name: Upload image digests artifact
         if: inputs.publish
         uses: actions/upload-artifact@v7.0.2
         with:
           name: sha256sums-${{ matrix.board }}
-          path: output/SHA256SUMS.${{ matrix.board }}
+          path: |
+            output/SHA256SUMS.${{ matrix.board }}
+            output/manifest.${{ matrix.board }}.json
           if-no-files-found: error
 
       - name: Upload images to draft release
@@ -426,17 +443,39 @@ jobs:
       GH_REPO: ${{ github.repository }}
       TAG: ${{ needs.draft.outputs.tag }}
       RELEASE_ID: ${{ needs.draft.outputs.release_id }}
+      MANIFEST: haos-full-images-${{ inputs.channel }}.json
     steps:
       - uses: actions/download-artifact@v8.0.2
         with:
           name: release-inputs
           path: release-assets
 
-      - name: Download image digests
+      - name: Download image digests and board manifests
         uses: actions/download-artifact@v8.0.2
         with:
           pattern: sha256sums-*
           merge-multiple: true
+
+      - name: Generate release manifest
+        env:
+          CHANNEL: ${{ inputs.channel }}
+          VERSION_SHA: ${{ inputs.version_sha }}
+        run: |
+          release_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases"
+          jq -s --arg channel "$CHANNEL" --arg tag "$TAG" --arg version_sha "$VERSION_SHA" \
+            --arg release_url "$release_url" \
+            --slurpfile inputs release-assets/build-inputs.json '
+            {
+              version: 1,
+              channel: $channel,
+              release: $tag,
+              version_sha: $version_sha,
+              release_url: "\($release_url)/tag/\($tag)",
+              versions: ($inputs[0] | {supervisor, dns, audio, cli, observer}),
+              boards: (add | .[].images[] |= {name, url: "\($release_url)/download/\($tag)/\(.name)", size, sha256})
+            }
+          ' manifest.*.json > "release-assets/$MANIFEST"
+          cat "release-assets/$MANIFEST"
 
       - name: Merge image digests
         run: |
@@ -451,6 +490,10 @@ jobs:
         working-directory: release-assets
         run: cosign sign-blob --yes SHA256SUMS --bundle SHA256SUMS.sigstore.json
 
+      - name: Sign release manifest
+        working-directory: release-assets
+        run: cosign sign-blob --yes "$MANIFEST" --bundle "$MANIFEST.sig"
+
       - name: Publish complete release
         env:
           CHANNEL: ${{ inputs.channel }}
@@ -461,7 +504,7 @@ jobs:
           # SHA-256 digests GitHub computed for the uploaded files.
           {
             cat release-assets/SHA256SUMS
-            (cd release-assets && sha256sum SHA256SUMS SHA256SUMS.sigstore.json)
+            (cd release-assets && sha256sum SHA256SUMS SHA256SUMS.sigstore.json "$MANIFEST.sig")
           } | LC_ALL=C sort -k 2 > expected-assets
           gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" \
             --jq '.assets[] | "\(.digest | ltrimstr("sha256:"))  \(.name)"' | \
@@ -481,3 +524,16 @@ jobs:
             fi
           fi
           gh release edit "$TAG" --draft=false --prerelease="$prerelease" --latest="$latest"
+
+  publish-manifest:
+    name: Request manifest publication
+    needs: release
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Dispatch manifest workflow in home-assistant/version
+        env:
+          GH_TOKEN: ${{ secrets.DISPATCH_TOKEN }}
+          CHANNEL: ${{ inputs.channel }}
+        run: |
+          gh workflow run full-images.yml --repo home-assistant/version -f channel="$CHANNEL"
