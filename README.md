@@ -67,18 +67,19 @@ Run the `Build single channel images` workflow with:
 
 Image filenames: `haos_<board>-<os>-full-core-<core>-<channel>-<revision>.<format>`.
 
-After publishing, the workflow dispatches `full-images.yml` in
-`home-assistant/version` with the `DISPATCH_TOKEN` secret. That workflow
-publishes a signed manifest of the current release to
-`https://version.home-assistant.io/haos-full-images-<channel>.json`.
+Each release also carries `haos-full-images-<channel>.json`, a manifest of its
+images, signed as `haos-full-images-<channel>.json.sig`. After publishing, the
+workflow dispatches `full-images.yml` in `home-assistant/version` with the
+`DISPATCH_TOKEN` secret. That workflow verifies both files and copies them to
+`https://version.home-assistant.io/`.
 
 Verify the manifest with its `.sig` bundle from the same location:
 
 ```bash
 cosign verify-blob haos-full-images-<channel>.json \
   --bundle haos-full-images-<channel>.json.sig \
-  --certificate-identity 'https://github.com/home-assistant/version/.github/workflows/full-images.yml@refs/heads/master' \
-  --certificate-github-workflow-repository 'home-assistant/version' \
+  --certificate-identity 'https://github.com/home-assistant/operating-system-full-images/.github/workflows/build-channel.yml@refs/heads/main' \
+  --certificate-github-workflow-repository 'home-assistant/operating-system-full-images' \
   --certificate-oidc-issuer 'https://token.actions.githubusercontent.com'
 ```
 
